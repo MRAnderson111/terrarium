@@ -50,14 +50,12 @@ public class S_LLMAgentExpression : MonoBehaviour
 
         if (needsManager == null)
         {
-            Debug.LogError($"{nameof(S_LLMAgentExpression)} on {name}: missing AntKillerNeedsManager.", this);
             enabled = false;
             return;
         }
 
         if (llmAgent == null)
         {
-            Debug.LogError($"{nameof(S_LLMAgentExpression)} on {name}: missing LLMAgent.", this);
             enabled = false;
             return;
         }
@@ -74,8 +72,7 @@ public class S_LLMAgentExpression : MonoBehaviour
         {
             llmAgent.numPredict = maxPredictTokens;
         }
-
-        EnsureSystemPrompt();
+        
         thoughtLoop = StartCoroutine(ThoughtLoop());
     }
 
@@ -144,13 +141,6 @@ public class S_LLMAgentExpression : MonoBehaviour
         }
     }
 
-    private void EnsureSystemPrompt()
-    {
-        llmAgent.systemPrompt =
-            "You are a frog living in a terrarium. Speak in short, vivid first-person English thoughts. " +
-            "Output only the thought itself—no quotes, no explanation, no role labels.";
-    }
-
     private IEnumerator ThoughtLoop()
     {
         // Wait for LLM service / model load before first request.
@@ -192,7 +182,7 @@ public class S_LLMAgentExpression : MonoBehaviour
         isGenerating = true;
         try
         {
-            string prompt = BuildThoughtPrompt();
+            string prompt = BuildThoughtPrompt(); // 构建提示词, prompt 从 LLM 的输入, 用于生成思考
             string result = await llmAgent.Chat(prompt, OnThoughtStream, null, addToHistory: false);
             if (isShuttingDown || this == null)
             {
@@ -267,8 +257,6 @@ public class S_LLMAgentExpression : MonoBehaviour
     private string BuildThoughtPrompt()
     {
         StringBuilder sb = new StringBuilder(512);
-        sb.AppendLine("Based on this frog's current body and environment state, write one fresh first-person thought.");
-        sb.AppendLine($"Rules: English only; at most {maxThoughtChars} characters; output only the thought; must differ from the previous one.");
 
         if (!string.IsNullOrEmpty(lastThought))
         {

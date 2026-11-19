@@ -47431,7 +47431,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0}
   m_AnchorMax: {x: 0.5, y: 0}
-  m_AnchoredPosition: {x: 0, y: 26}
+  m_AnchoredPosition: {x: -56, y: 92}
   m_SizeDelta: {x: 1200, y: 40}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &954797796
@@ -78526,9 +78526,9 @@ MonoBehaviour:
   numRetries: 5
   _grammar: 
   numPredict: 32
-  cachePrompt: 1
+  cachePrompt: 0
   seed: 0
-  temperature: 0.8
+  temperature: 2
   topK: 40
   topP: 0.9
   minP: 0.05
@@ -78548,7 +78548,9 @@ MonoBehaviour:
   overflowTargetRatio: 0.5
   overflowSummarizePrompt: 
   _slot: -1
-  _systemPrompt: 'You are a small frog living in a terrarium. Speak short first-person English thoughts only. Keep under 25 words. No quotes or explanations.'
+  _systemPrompt: "You are a small frog living in a terrarium. Speak short first-person
+    English thoughts only. Keep under 20 words.Output only the thought itself\u2014no
+    quotes, no explanation, no role labels. Must differ from the previous one."
 --- !u!114 &1680853360
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -78566,7 +78568,8 @@ MonoBehaviour:
   animalThoughtText: {fileID: 953233783}
   thoughtIntervalSeconds: 3
   thoughtUiObjectName: T_AnimalThought
-  maxThoughtChars: 40
+  maxThoughtChars: 60
+  maxPredictTokens: 32
 --- !u!1 &1683472910
 GameObject:
   m_ObjectHideFlags: 0
