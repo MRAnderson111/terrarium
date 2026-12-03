@@ -284,7 +284,8 @@ public class AntNeedsManager : MonoBehaviour, INewAntNeeds
                 IBeHurt beHurtComponent = foodTarget.GetComponent<IBeHurt>();
                 if (beHurtComponent != null)
                 {
-                    // 扣植物的血
+                    // 扣植物的血。如果吃到的是动物，让它知道是谁在攻击。
+                    foodTarget.GetComponent<NewAnimalBeHurt>()?.SetLastAttacker(gameObject);
                     beHurtComponent.BeHurt(hurtForce * Time.deltaTime);
                     // 增加饱腹感（相当于营养度）
                     currentFullness += 30 * Time.deltaTime * GetGrowthRateMultiplier();

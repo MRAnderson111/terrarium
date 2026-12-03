@@ -78566,7 +78566,7 @@ MonoBehaviour:
   needsManager: {fileID: 1680853358}
   llmAgent: {fileID: 1680853359}
   animalThoughtText: {fileID: 953233783}
-  thoughtIntervalSeconds: 3
+  thoughtIntervalSeconds: 5
   thoughtUiObjectName: T_AnimalThought
   maxThoughtChars: 60
   maxPredictTokens: 32

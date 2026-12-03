@@ -33,6 +33,7 @@ public class NewAntTest : MonoBehaviour,IGetObjectClass, INewAnt
 
     // 新的效用决策器存在时，由它选择行为；本脚本仍负责昼夜、成长和碰撞状态同步。
     private S_UtilityAnimal utilityAnimal;
+    private S_AntRelationship relationship;
 
     //成虫睡觉时间
     public float toSleepTime = 20f; // 默认晚上8点睡觉
@@ -92,6 +93,7 @@ public class NewAntTest : MonoBehaviour,IGetObjectClass, INewAnt
 
         // 试点接入 Utility AI 时避免新旧两套决策逻辑同时控制同一只动物。
         utilityAnimal = GetComponent<S_UtilityAnimal>();
+        relationship = GetComponent<S_AntRelationship>();
 
         // 绑定事件监听器
         OnDayStart += CheckIfAntIsSleepingWhenDayStarts;
@@ -105,6 +107,11 @@ public class NewAntTest : MonoBehaviour,IGetObjectClass, INewAnt
         StateCheck();
 
         if (TryFlee())
+        {
+            return;
+        }
+
+        if (relationship != null && relationship.IsAttacking)
         {
             return;
         }

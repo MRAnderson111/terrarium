@@ -28,6 +28,7 @@ public class S_LLMAgentExpression : MonoBehaviour
     private string lastThought = string.Empty;
     private Coroutine thoughtLoop;
     private NewAntTest animalState;
+    private S_AntRelationship relationship;
 
     private void Awake()
     {
@@ -42,19 +43,14 @@ public class S_LLMAgentExpression : MonoBehaviour
         }
 
         animalState = GetComponent<NewAntTest>();
+        relationship = GetComponent<S_AntRelationship>();
     }
 
     private void Start()
     {
         ResolveThoughtText();
 
-        if (needsManager == null)
-        {
-            enabled = false;
-            return;
-        }
-
-        if (llmAgent == null)
+        if (llmAgent == null || (needsManager == null && relationship == null && animalState == null))
         {
             enabled = false;
             return;
@@ -174,7 +170,7 @@ public class S_LLMAgentExpression : MonoBehaviour
 
     private async Task GenerateThoughtAsync()
     {
-        if (isShuttingDown || isGenerating || needsManager == null || llmAgent == null)
+        if (isShuttingDown || isGenerating || llmAgent == null || (needsManager == null && relationship == null))
         {
             return;
         }
@@ -272,6 +268,12 @@ public class S_LLMAgentExpression : MonoBehaviour
     {
         StringBuilder sb = new StringBuilder(512);
 
+        if (needsManager == null)
+        {
+            AppendAnimalAndRelationships(sb);
+            return sb.ToString();
+        }
+
         sb.Append("- Preferred temperature: ").Append(needsManager.PreferredTemperature.ToString("0.00")).AppendLine();
         sb.Append("- Preferred humidity: ").Append(needsManager.PreferredHumidity.ToString("0.00")).AppendLine();
         sb.Append("- Preferred sunlight: ").Append(needsManager.PreferredSunlight.ToString("0.00")).AppendLine();
@@ -301,6 +303,12 @@ public class S_LLMAgentExpression : MonoBehaviour
         sb.Append("- Current humidity: ").Append(env.humidity.ToString("0.00")).AppendLine();
         sb.Append("- Current sunlight: ").Append(env.sunshine.ToString("0.00")).AppendLine();
 
+        AppendAnimalAndRelationships(sb);
+        return sb.ToString();
+    }
+
+    private void AppendAnimalAndRelationships(StringBuilder sb)
+    {
         if (animalState != null)
         {
             sb.Append("- Is adult: ").Append(YesNo(animalState.isAdult)).AppendLine();
@@ -310,7 +318,11 @@ public class S_LLMAgentExpression : MonoBehaviour
             sb.Append("- Is fleeing: ").Append(YesNo(animalState.IsFleeing)).AppendLine();
         }
 
-        return sb.ToString();
+        relationship ??= GetComponent<S_AntRelationship>();
+        if (relationship != null)
+        {
+            sb.Append(relationship.BuildExpressionSnapshot());
+        }
     }
 
     private static string YesNo(bool value) => value ? "yes" : "no";

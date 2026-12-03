@@ -1,10 +1,18 @@
 using UnityEngine;
 
+[DefaultExecutionOrder(-40)]
 public class AntWalkManager : MonoBehaviour, INewAntWalk
 {
+    private const string AnimalClass = "Animal";
+    private const string KillerClass = "Killer";
+
     [Header("Walk Settings")]
     [SerializeField] private float walkRadius = 1f; // 散步半径
     [SerializeField] private float arrivalDistance = 0.1f; // 到达判定距离
+
+    [Header("Flee From Killer")]
+    [Tooltip("Big Class 为 Animal 时，这个半径内出现 Killer 就会逃离。")]
+    [SerializeField, Min(0.2f)] private float killerDetectRadius = 4f;
     
     // 散步相关变量
     private Vector3 walkTargetPosition; // 散步目标位置
@@ -13,14 +21,91 @@ public class AntWalkManager : MonoBehaviour, INewAntWalk
     
     // 引用蚂蚁实例
     private INewAnt ant;
+    private NewAntTest animalState;
     
     // 引用导航移动组件
     private AnimalNavMove navMove;
+    private readonly Collider[] nearbyColliders = new Collider[32];
 
     public void Start()
     {
-        // 在子对象中查找Animator组件
+        animalState = GetComponent<NewAntTest>();
+    }
 
+    private void Update()
+    {
+        TryFleeFromNearbyKiller();
+    }
+
+    /// <summary>
+    /// Animal 发现检测半径内的 Killer 时，朝远离它的方向逃跑。
+    /// </summary>
+    private void TryFleeFromNearbyKiller()
+    {
+        animalState ??= GetComponent<NewAntTest>();
+        if (animalState == null || animalState.BigClass != AnimalClass)
+        {
+            return;
+        }
+
+        int hitCount = Physics.OverlapSphereNonAlloc(transform.position, killerDetectRadius, nearbyColliders);
+        GameObject nearestKiller = null;
+        float nearestDistance = killerDetectRadius;
+
+        for (int i = 0; i < hitCount; i++)
+        {
+            Collider hit = nearbyColliders[i];
+            if (hit == null || !TryGetObjectClass(hit, out GameObject root, out IGetObjectClass objectClass))
+            {
+                continue;
+            }
+
+            if (root == gameObject || objectClass.BigClass != KillerClass)
+            {
+                continue;
+            }
+
+            float distance = Vector3.Distance(transform.position, root.transform.position);
+            if (distance <= nearestDistance)
+            {
+                nearestDistance = distance;
+                nearestKiller = root;
+            }
+        }
+
+        if (nearestKiller != null)
+        {
+            animalState.FleeFrom(nearestKiller.transform.position);
+        }
+    }
+
+    private static bool TryGetObjectClass(Collider hit, out GameObject root, out IGetObjectClass objectClass)
+    {
+        Transform current = hit.attachedRigidbody != null
+            ? hit.attachedRigidbody.transform
+            : hit.transform;
+
+        while (current != null)
+        {
+            objectClass = current.GetComponent<IGetObjectClass>();
+            if (objectClass != null)
+            {
+                root = current.gameObject;
+                return true;
+            }
+
+            current = current.parent;
+        }
+
+        root = null;
+        objectClass = null;
+        return false;
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        Gizmos.color = new Color(1f, 0.45f, 0.1f, 0.9f);
+        Gizmos.DrawWireSphere(transform.position, killerDetectRadius);
     }
     /// <summary>
     /// 开始散步

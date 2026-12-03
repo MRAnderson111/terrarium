@@ -45,6 +45,7 @@ public class AntKiller : MonoBehaviour, IGetObjectClass
             if(isTouchTarget)
             {
                 // 攻击目标
+                target.GetComponent<NewAnimalBeHurt>()?.SetLastAttacker(gameObject);
                 target.GetComponent<IBeHurt>().BeHurt(hurtForce*Time.deltaTime);
             }
 

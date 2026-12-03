@@ -41,6 +41,7 @@ public class S_UtilityAnimal : MonoBehaviour
     private INewAntNeeds needsManager;
     private INewAntHome homeManager;
     private INewAntWalk walkManager;
+    private S_AntRelationship relationship;
     private float nextDecisionTime;
     private bool dependenciesReported;
 
@@ -72,6 +73,11 @@ public class S_UtilityAnimal : MonoBehaviour
             return;
         }
 
+        if (relationship != null && relationship.IsAttacking)
+        {
+            return;
+        }
+
         if (Time.time >= nextDecisionTime)
         {
             ChooseAction();
@@ -87,6 +93,7 @@ public class S_UtilityAnimal : MonoBehaviour
         needsManager ??= GetComponent<INewAntNeeds>();
         homeManager ??= GetComponent<INewAntHome>();
         walkManager ??= GetComponent<INewAntWalk>();
+        relationship ??= GetComponent<S_AntRelationship>();
 
         bool ready = animal != null && needsManager != null && homeManager != null && walkManager != null;
         if (!ready && !dependenciesReported)

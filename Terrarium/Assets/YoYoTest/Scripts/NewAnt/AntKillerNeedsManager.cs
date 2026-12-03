@@ -302,6 +302,7 @@ public class AntKillerNeedsManager : MonoBehaviour, INewAntNeeds
                 if (beHurtComponent != null)
                 {
                     // 扣猎物的血，并让它朝远离捕食者的方向逃跑
+                    foodTarget.GetComponent<NewAnimalBeHurt>()?.SetLastAttacker(gameObject);
                     beHurtComponent.BeHurt(hurtForce * Time.deltaTime);
                     NewAntTest prey = foodTarget.GetComponent<NewAntTest>();
                     if (prey != null)

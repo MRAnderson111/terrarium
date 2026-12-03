@@ -65,6 +65,7 @@ public class BigAnt : MonoBehaviour, IGetObjectClass
                 if (beHurtComponent != null)
                 {
                     // 攻击目标
+                    target.GetComponent<NewAnimalBeHurt>()?.SetLastAttacker(gameObject);
                     beHurtComponent.BeHurt(hurtForce * Time.deltaTime);
                     nutrition += 10 * Time.deltaTime;
                     
