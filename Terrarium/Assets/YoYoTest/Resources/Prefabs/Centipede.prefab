@@ -177,6 +177,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   walkRadius: 5
   arrivalDistance: 0.5
+  killerDetectRadius: 3
 --- !u!195 &-4756007029834268580
 NavMeshAgent:
   m_ObjectHideFlags: 0
@@ -239,6 +240,13 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7ef89cbd3b1f28344864280b5195ca79, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  friendlyDuration: 45
+  togetherRadius: 4
+  chaseRadius: 4
+  attackRange: 1
+  attackDamagePerSecond: 10
+  recentAttackWindow: 0.5
+  scanInterval: 0.4
 --- !u!1001 &2780547768550798217
 PrefabInstance:
   m_ObjectHideFlags: 0
