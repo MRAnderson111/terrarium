@@ -1,108 +1,78 @@
 using System;
 using System.Collections;
-using System.Text;
 using System.Threading.Tasks;
 using LLMUnity;
 using TMPro;
 using UnityEngine;
 
-/// <summary>
-/// On Frog: read AntKillerNeedsManager state, ask LLMAgent for a short thought every few seconds,
-/// and show it on Canvas T_AnimalThought.
-/// </summary>
+/// <summary>Scene entry point：调度唯一的旁白请求，并把正文交给现有 TMP UI。</summary>
+[DisallowMultipleComponent]
+[RequireComponent(typeof(LLMAgent))]
 public class S_LLMAgentExpression : MonoBehaviour
 {
-    [Header("References")]
-    [SerializeField] private AntKillerNeedsManager needsManager;
-    [SerializeField] private LLMAgent llmAgent;
-    [SerializeField] private TMP_Text animalThoughtText;
-
-    [Header("Thought")]
-    [SerializeField] private float thoughtIntervalSeconds = 3f;
-    [SerializeField] private string thoughtUiObjectName = "T_AnimalThought";
-    [SerializeField, Min(8)] private int maxThoughtChars = 40;
+    [SerializeField] private TMP_Text narrationText;
+    [SerializeField, Min(0.5f)] private float narrationIntervalSeconds = 6f;
+    [SerializeField, Min(8)] private int maxNarrationChars = 110;
     [SerializeField, Min(8)] private int maxPredictTokens = 32;
 
-    private bool isGenerating;
-    private bool isShuttingDown;
-    private string lastThought = string.Empty;
-    private Coroutine thoughtLoop;
-    private NewAntTest animalState;
-    private S_AntRelationship relationship;
+    private readonly S_LLM_InfoTrack organisms = new();
+    private readonly S_LLM_InfoSummary sceneSnapshot = new();
+
+    private LLMAgent llmAgent;
+    private Coroutine narrationLoop;
+    private Task pendingNarration;
+    private int narrationVersion;
 
     private void Awake()
     {
-        if (needsManager == null)
+        llmAgent = GetComponent<LLMAgent>();
+        if (narrationText == null)
         {
-            needsManager = GetComponent<AntKillerNeedsManager>();
+            narrationText = GameObject.Find("T_AnimalThought")?.GetComponent<TMP_Text>();
         }
-
-        if (llmAgent == null)
-        {
-            llmAgent = GetComponent<LLMAgent>();
-        }
-
-        animalState = GetComponent<NewAntTest>();
-        relationship = GetComponent<S_AntRelationship>();
     }
 
-    private void Start()
+    private void OnEnable()
     {
-        ResolveThoughtText();
-
-        if (llmAgent == null || (needsManager == null && relationship == null && animalState == null))
+        if (llmAgent == null || narrationText == null)
         {
-            enabled = false;
+            Debug.LogWarning($"{nameof(S_LLMAgentExpression)} requires an LLMAgent and narration text.", this);
             return;
         }
 
-        if (animalThoughtText == null)
-        {
-            Debug.LogWarning(
-                $"{nameof(S_LLMAgentExpression)} on {name}: TMP text '{thoughtUiObjectName}' not found; thoughts will not show on UI.",
-                this);
-        }
-
-        // Cap generation length so stop/Play Mode exit finishes faster and uses less RAM.
         if (llmAgent.numPredict < 0 || llmAgent.numPredict > maxPredictTokens)
         {
             llmAgent.numPredict = maxPredictTokens;
         }
-        
-        thoughtLoop = StartCoroutine(ThoughtLoop());
+
+        organisms.StartTracking(gameObject);
+        sceneSnapshot.ResetEnvironment();
+        narrationLoop = StartCoroutine(NarrationLoop());
     }
 
     private void OnApplicationQuit()
     {
-        BeginShutdown();
+        StopNarration();
     }
 
     private void OnDisable()
     {
-        BeginShutdown();
+        StopNarration();
     }
 
-    private void OnDestroy()
+    private void StopNarration()
     {
-        BeginShutdown();
-    }
-
-    private void BeginShutdown()
-    {
-        if (isShuttingDown)
+        if (narrationLoop == null)
         {
             return;
         }
 
-        isShuttingDown = true;
+        narrationVersion++; // Invalidate pending results，防止停用前的请求覆盖新旁白。
+        StopCoroutine(narrationLoop);
+        narrationLoop = null;
+        organisms.StopTracking();
 
-        if (thoughtLoop != null)
-        {
-            StopCoroutine(thoughtLoop);
-            thoughtLoop = null;
-        }
-
-        if (llmAgent != null)
+        if (llmAgent != null && pendingNarration != null && !pendingNarration.IsCompleted)
         {
             try
             {
@@ -113,217 +83,69 @@ public class S_LLMAgentExpression : MonoBehaviour
                 // Ignore teardown races while exiting Play Mode.
             }
         }
-
-        isGenerating = false;
     }
 
-    private void ResolveThoughtText()
+    private IEnumerator NarrationLoop()
     {
-        if (animalThoughtText != null)
+        var interval = new WaitForSeconds(Mathf.Max(0.5f, narrationIntervalSeconds));
+        while (true)
         {
-            return;
-        }
-
-        GameObject thoughtObject = GameObject.Find(thoughtUiObjectName);
-        if (thoughtObject == null)
-        {
-            return;
-        }
-
-        animalThoughtText = thoughtObject.GetComponent<TMP_Text>();
-        if (animalThoughtText == null)
-        {
-            animalThoughtText = thoughtObject.GetComponentInChildren<TMP_Text>(true);
-        }
-    }
-
-    private IEnumerator ThoughtLoop()
-    {
-        // Wait for LLM service / model load before first request.
-        yield return new WaitForSeconds(1f);
-
-        WaitForSeconds interval = new WaitForSeconds(Mathf.Max(0.5f, thoughtIntervalSeconds));
-        while (!isShuttingDown)
-        {
-            if (!isGenerating)
-            {
-                Task thoughtTask = GenerateThoughtAsync();
-                while (!thoughtTask.IsCompleted)
-                {
-                    if (isShuttingDown)
-                    {
-                        yield break;
-                    }
-
-                    yield return null;
-                }
-            }
-
-            if (isShuttingDown)
+            yield return interval;
+            if (llmAgent == null || narrationText == null)
             {
                 yield break;
             }
+            if (llmAgent.llmAgent == null || (pendingNarration != null && !pendingNarration.IsCompleted))
+            {
+                continue;
+            }
 
-            yield return interval;
+            pendingNarration = NarrateAsync(narrationVersion);
+            while (!pendingNarration.IsCompleted)
+            {
+                yield return null;
+            }
         }
     }
 
-    private async Task GenerateThoughtAsync()
+    private async Task NarrateAsync(int version)
     {
-        if (isShuttingDown || isGenerating || llmAgent == null || (needsManager == null && relationship == null))
-        {
-            return;
-        }
-
-        isGenerating = true;
+        string previousText = narrationText.text;
         try
         {
-            string prompt = BuildThoughtPrompt(); // 构建提示词, prompt 从 LLM 的输入, 用于生成思考
-            string result = await llmAgent.Chat(prompt, OnThoughtStream, null, addToHistory: false);
-            if (isShuttingDown || this == null)
+            var round = sceneSnapshot.Build(organisms, EnvironmentPreferenceUtility.GetCurrentEnvironment());
+            if (round.Prompt == null)
             {
+                narrationText.text = "The terrarium is quiet.";
                 return;
             }
 
-            if (!string.IsNullOrWhiteSpace(result))
+            // Final response only；流式片段可能含未清理的字数附注。
+            string result = await llmAgent.Chat(round.Prompt, addToHistory: false);
+
+            if (CanDisplay(version))
             {
-                string cleaned = SanitizeThought(result);
-                if (!string.IsNullOrWhiteSpace(cleaned) &&
-                    !string.Equals(cleaned, lastThought, StringComparison.Ordinal))
-                {
-                    lastThought = cleaned;
-                    SetThoughtText(cleaned);
-                }
+                string text = S_LLM_TextFilter.Clean(result, maxNarrationChars);
+                if (round.PlantSpecies != null && !S_LLM_TextFilter.MentionsPlant(text, round.PlantSpecies))
+                    text = S_LLM_TextFilter.LimitLength(round.PlantFallback, maxNarrationChars);
+
+                narrationText.text = text.Length > 0 ? text : previousText;
+                if (text.Length > 0)
+                    sceneSnapshot.RecordDisplayed(round, organisms);
             }
         }
         catch (Exception ex)
         {
-            if (!isShuttingDown)
+            if (CanDisplay(version))
             {
-                Debug.LogWarning($"{nameof(S_LLMAgentExpression)} thought failed: {ex.Message}", this);
+                narrationText.text = previousText;
+                Debug.LogWarning($"{nameof(S_LLMAgentExpression)} narration failed: {ex.Message}", this);
             }
         }
-        finally
-        {
-            isGenerating = false;
-        }
     }
 
-    private void OnThoughtStream(string text)
+    private bool CanDisplay(int version)
     {
-        if (isShuttingDown)
-        {
-            return;
-        }
-
-        SetThoughtText(text);
+        return this != null && isActiveAndEnabled && version == narrationVersion && narrationText != null;
     }
-
-    private void SetThoughtText(string text)
-    {
-        if (isShuttingDown || string.IsNullOrWhiteSpace(text))
-        {
-            return;
-        }
-
-        string cleaned = SanitizeThought(text);
-        if (animalThoughtText != null)
-        {
-            animalThoughtText.text = cleaned;
-        }
-    }
-
-    private string SanitizeThought(string raw)
-    {
-        string text = raw.Trim().Trim('"', '“', '”', '\'', '「', '」');
-        text = text.Replace("\r", " ").Replace("\n", " ");
-        while (text.Contains("  "))
-        {
-            text = text.Replace("  ", " ");
-        }
-
-        if (text.Length > maxThoughtChars)
-        {
-            text = text.Substring(0, maxThoughtChars).TrimEnd() + "...";
-        }
-
-        return text;
-    }
-
-    private string BuildThoughtPrompt()
-    {
-        StringBuilder sb = new StringBuilder(512);
-
-        if (!string.IsNullOrEmpty(lastThought))
-        {
-            sb.Append("Previous thought: ").Append(lastThought).AppendLine();
-        }
-
-        sb.AppendLine("Current state:");
-        sb.Append(BuildNeedsSnapshot());
-        return sb.ToString();
-    }
-
-    private string BuildNeedsSnapshot()
-    {
-        StringBuilder sb = new StringBuilder(512);
-
-        if (needsManager == null)
-        {
-            AppendAnimalAndRelationships(sb);
-            return sb.ToString();
-        }
-
-        sb.Append("- Preferred temperature: ").Append(needsManager.PreferredTemperature.ToString("0.00")).AppendLine();
-        sb.Append("- Preferred humidity: ").Append(needsManager.PreferredHumidity.ToString("0.00")).AppendLine();
-        sb.Append("- Preferred sunlight: ").Append(needsManager.PreferredSunlight.ToString("0.00")).AppendLine();
-        sb.Append("- Preferred prey: ")
-            .Append(string.IsNullOrEmpty(needsManager.PreferredAnimalSmallClass)
-                ? "none"
-                : needsManager.PreferredAnimalSmallClass)
-            .AppendLine();
-
-        sb.Append("- Water satisfaction: ").Append(needsManager.currentWaterSatisfaction.ToString("0.0")).AppendLine();
-        sb.Append("- Has drunk enough: ").Append(YesNo(needsManager.IsDrinkWater)).AppendLine();
-        sb.Append("- Touching water: ").Append(YesNo(needsManager.IsTouchWaterTarget)).AppendLine();
-        sb.Append("- Water target: ")
-            .Append(needsManager.waterTarget != null ? needsManager.waterTarget.name : "none")
-            .AppendLine();
-
-        sb.Append("- Fullness: ").Append(needsManager.currentFullness.ToString("0.0")).AppendLine();
-        sb.Append("- Is full: ").Append(YesNo(needsManager.IsFull)).AppendLine();
-        sb.Append("- Touching food: ").Append(YesNo(needsManager.IsTouchFoodTarget)).AppendLine();
-        sb.Append("- Has food target: ").Append(YesNo(needsManager.isHaveFoodTarget)).AppendLine();
-        sb.Append("- Food target: ")
-            .Append(needsManager.FoodTarget != null ? needsManager.FoodTarget.name : "none")
-            .AppendLine();
-
-        EnvironmentalData env = EnvironmentPreferenceUtility.GetCurrentEnvironment();
-        sb.Append("- Current temperature: ").Append(env.temperature.ToString("0.00")).AppendLine();
-        sb.Append("- Current humidity: ").Append(env.humidity.ToString("0.00")).AppendLine();
-        sb.Append("- Current sunlight: ").Append(env.sunshine.ToString("0.00")).AppendLine();
-
-        AppendAnimalAndRelationships(sb);
-        return sb.ToString();
-    }
-
-    private void AppendAnimalAndRelationships(StringBuilder sb)
-    {
-        if (animalState != null)
-        {
-            sb.Append("- Is adult: ").Append(YesNo(animalState.isAdult)).AppendLine();
-            sb.Append("- Is day: ").Append(YesNo(animalState.isDay)).AppendLine();
-            sb.Append("- Is sleeping: ").Append(YesNo(animalState.isSleeping)).AppendLine();
-            sb.Append("- Is in home: ").Append(YesNo(animalState.isInHome)).AppendLine();
-            sb.Append("- Is fleeing: ").Append(YesNo(animalState.IsFleeing)).AppendLine();
-        }
-
-        relationship ??= GetComponent<S_AntRelationship>();
-        if (relationship != null)
-        {
-            sb.Append(relationship.BuildExpressionSnapshot());
-        }
-    }
-
-    private static string YesNo(bool value) => value ? "yes" : "no";
 }

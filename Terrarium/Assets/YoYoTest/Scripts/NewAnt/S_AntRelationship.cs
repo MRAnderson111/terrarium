@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 
 /// <summary>
@@ -21,7 +20,6 @@ public class S_AntRelationship : MonoBehaviour
     private sealed class RelationRecord
     {
         public GameObject Target;
-        public string DisplayName;
         public string BigClass;
         public RelationshipLevel Level;
         public float TogetherTime;
@@ -132,57 +130,17 @@ public class S_AntRelationship : MonoBehaviour
             : RelationshipLevel.Neutral;
     }
 
-    /// <summary>
-    /// 给 LLM 的关系摘要。敌对和友好会点名，中立只报数量。
-    /// </summary>
-    public string BuildExpressionSnapshot()
+    /// <summary>为场景旁白提供紧凑的关系摘要，不展开个人名单。</summary>
+    public void GetRelationshipCounts(out int friendly, out int hostile)
     {
-        StringBuilder builder = new StringBuilder(256);
-        builder.AppendLine("Relationships:");
-
-        int neutralCount = 0;
-        bool namedAny = false;
+        friendly = 0;
+        hostile = 0;
         foreach (RelationRecord record in relations.Values)
         {
-            if (record.Target == null)
-            {
-                continue;
-            }
-
-            if (record.Level == RelationshipLevel.Neutral)
-            {
-                neutralCount++;
-                continue;
-            }
-
-            namedAny = true;
-            builder.Append("- ").Append(record.Level)
-                .Append(" toward ").Append(record.DisplayName);
-            if (!string.IsNullOrEmpty(record.BigClass))
-            {
-                builder.Append(" (").Append(record.BigClass).Append(')');
-            }
-
-            builder.AppendLine();
+            if (record.Target == null || !record.Target.activeInHierarchy) continue;
+            if (record.Level == RelationshipLevel.Friendly) friendly++;
+            if (record.Level == RelationshipLevel.Hostile) hostile++;
         }
-
-        if (neutralCount > 0)
-        {
-            builder.Append("- Neutral toward ").Append(neutralCount)
-                .AppendLine(neutralCount == 1 ? " animal" : " animals");
-        }
-
-        if (!namedAny && neutralCount == 0)
-        {
-            builder.AppendLine("- none");
-        }
-
-        if (IsAttacking && AttackTarget != null)
-        {
-            builder.Append("- Currently attacking: ").AppendLine(AttackTarget.name);
-        }
-
-        return builder.ToString();
     }
 
     private void RefreshAnimals()
@@ -376,7 +334,6 @@ public class S_AntRelationship : MonoBehaviour
             record = new RelationRecord
             {
                 Target = target,
-                DisplayName = target.name,
                 BigClass = bigClass,
                 Level = RelationshipLevel.Neutral
             };
@@ -385,7 +342,6 @@ public class S_AntRelationship : MonoBehaviour
         }
 
         record.Target = target;
-        record.DisplayName = target.name;
         if (!string.IsNullOrEmpty(bigClass))
         {
             record.BigClass = bigClass;
